@@ -62,9 +62,26 @@ channel, such as a mobile app. The existing persistent notification remains
 enabled. These actions run when a possible reset is detected, in parallel with
 the safety check; they do not report the eventual restoration result.
 
-For example, add a mobile app notification action and use these templates for
-its title and message:
+### Quick start: Mobile app notification
 
+The easiest way is to add a mobile app notification. These template variables
+are automatically available in the action fields and Home Assistant will fill
+them in with the actual values when the automation runs:
+
+- `{{ notification_title }}` → `"Possible Evohome HR92 reset: Kitchen"` (example)
+- `{{ notification_message }}` → Full message with zone, entity, schedule, and restoration status
+- `{{ zone_name }}`, `{{ zone_entity }}`, `{{ scheduled }}`, `{{ auto_restore }}` → For custom messages
+
+**Visual editor:**
+1. Click **Add action** in the **Additional notification actions** section
+2. Search for and select your phone's notification service (e.g., `notify.mobile_app_your_phone`)
+3. For **Title**, type literally: `{{ notification_title }}`
+4. For **Message**, type literally: `{{ notification_message }}`
+5. Save
+
+When the automation triggers, Home Assistant replaces `{{ notification_title }}` with the actual title.
+
+**YAML example** (copy and paste as-is):
 ```yaml
 action: notify.mobile_app_your_phone
 data:
@@ -72,15 +89,39 @@ data:
   message: "{{ notification_message }}"
 ```
 
-Replace the action with your phone's notification action. The suggested
-message includes the zone name, entity ID, and scheduled temperature when
-available. It explains whether restoration is disabled, unavailable, or will
-be attempted after the safety check, without claiming it has succeeded. You
-can also customize the text using `zone_name`, `zone_entity`, `scheduled`, and
-`auto_restore` in templates. `scheduled` can be unavailable or non-numeric.
+Replace `notify.mobile_app_your_phone` with your phone's service. Find the correct service name in **Settings > Devices & Services > Notifications**.
+
+### Other notification channels
+
+You can add any notification action. Examples:
+
+**Telegram:**
+```yaml
+action: notify.telegram
+data:
+  title: "{{ notification_title }}"
+  message: "{{ notification_message }}"
+```
+
+**Discord webhook:**
+```yaml
+action: notify.discord
+data:
+  message: "{{ notification_title }}\n{{ notification_message }}"
+```
+
+**Custom message** (zone name and schedule only):
+```yaml
+action: notify.mobile_app_your_phone
+data:
+  title: "HR92 reset in {{ zone_name }}"
+  message: "{{ zone_entity }} is now 20°C (scheduled {{ scheduled }}°C)"
+```
+
 If an extra action fails, check the automation trace and Home Assistant logs;
 use **Continue on error** on individual actions if later notifications should
 still run.
+
 
 ## How restoration works
 
