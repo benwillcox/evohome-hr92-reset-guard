@@ -71,10 +71,10 @@ actions:
   - variables:
       notification_title: "Possible Evohome HR92 reset: {{ zone_name }}"
       notification_message: >-
-        {{ zone_name }} ({{ zone_entity }}) jumped to a 20.0°C temporary
+        {{ zone_name }} jumped to a 20.0°C temporary
         override{% if is_number(scheduled) %} while scheduled for
         {{ scheduled }}°C{% else %}; the scheduled temperature is unavailable{% endif %}.
-        This can also be an intentional physical adjustment.
+        It could be an intentional physical adjustment or a possible HR92 reset.
         {% if auto_restore and is_number(scheduled) %}
           The zone will be checked before attempting to revert to schedule.
         {% elif auto_restore %}
