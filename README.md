@@ -54,6 +54,34 @@ must be enabled explicitly.
 Blueprints are imported directly, not installed through Marketplace or HACS.
 To update an imported blueprint, use **Re-import blueprint** from its menu.
 
+## Additional notifications
+
+In the blueprint automation, add actions under **Additional notification
+actions** to send alerts through any configured Home Assistant notification
+channel, such as a mobile app. The existing persistent notification remains
+enabled. These actions run when a possible reset is detected, in parallel with
+the safety check; they do not report the eventual restoration result.
+
+For example, add a mobile app notification action and use these templates for
+its title and message:
+
+```yaml
+action: notify.mobile_app_your_phone
+data:
+  title: "{{ notification_title }}"
+  message: "{{ notification_message }}"
+```
+
+Replace the action with your phone's notification action. The suggested
+message includes the zone name, entity ID, and scheduled temperature when
+available. It explains whether restoration is disabled, unavailable, or will
+be attempted after the safety check, without claiming it has succeeded. You
+can also customize the text using `zone_name`, `zone_entity`, `scheduled`, and
+`auto_restore` in templates. `scheduled` can be unavailable or non-numeric.
+If an extra action fails, check the automation trace and Home Assistant logs;
+use **Continue on error** on individual actions if later notifications should
+still run.
+
 ## How restoration works
 
 The blueprint uses `climate.set_preset_mode` with `none` on the affected zone.

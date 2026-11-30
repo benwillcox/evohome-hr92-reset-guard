@@ -41,8 +41,9 @@ class GuardTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[1] / "hr92-reset-guard.yaml"
         cls.blueprint = yaml.load(path.read_text(encoding="utf-8"), Loader=BlueprintLoader)
         cls.detect = cls.blueprint["conditions"][0]["value_template"]
-        cls.enabled = cls.blueprint["actions"][2]["if"][0]["value_template"]
-        cls.recheck = cls.blueprint["actions"][2]["then"][1]["if"][0]["value_template"]
+        cls.restore = cls.blueprint["actions"][3]["parallel"][1]
+        cls.enabled = cls.restore["if"][0]["value_template"]
+        cls.recheck = cls.restore["then"][1]["if"][0]["value_template"]
         cls.env = jinja2.Environment(undefined=jinja2.StrictUndefined)
         cls.env.globals.update(is_number=numeric, integration_entities=lambda _: ["climate.zone"])
 
@@ -94,6 +95,39 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(self.rechecks(zone(20, schedule=18)))
         self.assertFalse(self.rechecks(zone(20, state="unavailable")))
         self.assertFalse(self.rechecks(None))
+
+    def test_extra_actions_are_optional_and_run_in_parallel_with_restoration(self):
+        extra = self.blueprint["blueprint"]["input"]["extra_actions"]
+        self.assertEqual(extra["default"], [])
+        self.assertIn("action", extra["selector"])
+        self.assertEqual(self.blueprint["actions"][3]["parallel"][0]["sequence"], "extra_actions")
+        self.assertEqual(self.restore["then"][0]["delay"]["seconds"], 8)
+
+    def test_notification_message_describes_detection_and_restoration_accurately(self):
+        variables = self.blueprint["actions"][1]["variables"]
+        title = self.env.from_string(variables["notification_title"]).render(zone_name="Kitchen")
+        self.assertEqual(title, "Possible Evohome HR92 reset: Kitchen")
+        for auto_restore, scheduled, expected in (
+            (False, 17, "Notification only: no heating settings were changed."),
+            (True, 17, "checked before attempting to revert to schedule"),
+            (True, None, "No restoration will be attempted"),
+        ):
+            with self.subTest(auto_restore=auto_restore, scheduled=scheduled):
+                message = self.env.from_string(variables["notification_message"]).render(
+                    zone_name="Kitchen",
+                    zone_entity="climate.kitchen",
+                    scheduled=scheduled,
+                    auto_restore=auto_restore,
+                )
+                message = " ".join(message.split())
+                self.assertIn("Kitchen (climate.kitchen) jumped to a 20.0°C", message)
+                self.assertIn(expected, message)
+                self.assertIn(
+                    "scheduled for 17°C" if scheduled is not None
+                    else "scheduled temperature is unavailable",
+                    message,
+                )
+                self.assertIn("intentional physical adjustment", message)
 
 
 if __name__ == "__main__":
