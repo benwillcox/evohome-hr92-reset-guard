@@ -24,7 +24,7 @@ blueprint:
         notification_message in templates for the suggested message.
       default: []
       selector:
-        action:
+        action: {}
 
 mode: parallel
 max: 20
