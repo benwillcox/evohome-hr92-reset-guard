@@ -44,7 +44,7 @@ polling means detection and verification can be delayed.
 
 Import the blueprint from:
 
-`https://github.com/benwillcox/evohome-hr92-reset-guard/blob/main/hr92-reset-guard.yaml`
+`https://github.com/benwillcox/evohome-hr92-reset-guard/blob/master/hr92-reset-guard.yaml`
 
 In Home Assistant, go to **Settings > Automations & scenes > Blueprints**,
 select **Import blueprint**, and paste the URL. Create an automation from the
