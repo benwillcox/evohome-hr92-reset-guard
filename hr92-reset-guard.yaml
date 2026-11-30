@@ -1,0 +1,130 @@
+blueprint:
+  name: Evohome HR92 reset guard
+  description: >-
+    Alert when an Evohome zone unexpectedly changes to a 20°C temporary
+    override. Optionally clear the override after a safety check. A deliberate
+    physical adjustment can look identical to a reset.
+  domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    auto_restore:
+      name: Automatically restore the zone
+      description: >-
+        Clear a suspected override after checking that the zone has not
+        changed. An intentional physical 20°C override may also be cleared.
+      default: false
+      selector:
+        boolean:
+
+mode: parallel
+max: 20
+
+variables:
+  auto_restore: !input auto_restore
+
+triggers:
+  - trigger: event
+    event_type: state_changed
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% set event = trigger.event.data %}
+      {% set old = event.old_state %}
+      {% set new = event.new_state %}
+      {% if old is none or new is none or event.entity_id not in integration_entities('evohome')
+            or not event.entity_id.startswith('climate.') %}
+        false
+      {% else %}
+        {% set status = new.attributes.get('status') %}
+        {% set setpoints = status.get('setpoints') if status is mapping else none %}
+        {% set scheduled = setpoints.get('this_sp_temp') if setpoints is mapping else none %}
+        {{ old.state not in ['unknown', 'unavailable']
+           and new.state not in ['unknown', 'unavailable']
+           and setpoints is mapping
+           and is_number(old.attributes.get('temperature'))
+           and is_number(new.attributes.get('temperature'))
+           and old.attributes.temperature | float != 20
+           and new.attributes.temperature | float == 20
+           and new.attributes.get('preset_mode') == 'temporary'
+           and (not is_number(scheduled) or scheduled | float != 20)
+           and new.context.user_id is none
+           and new.context.parent_id is none }}
+      {% endif %}
+
+actions:
+  - variables:
+      zone_entity: "{{ trigger.event.data.entity_id }}"
+      zone_name: "{{ trigger.event.data.new_state.name }}"
+      event_context: "{{ trigger.event.data.new_state.context.id }}"
+      scheduled: "{{ trigger.event.data.new_state.attributes.status.setpoints.get('this_sp_temp') }}"
+  - action: persistent_notification.create
+    data:
+      title: "Possible Evohome HR92 reset: {{ zone_name }}"
+      message: >-
+        {{ zone_name }} changed to a 20°C temporary override. This can also be
+        an intentional physical adjustment.
+        {% if auto_restore and is_number(scheduled) %}
+          Automatic restoration is enabled. The zone will be checked again
+          before an attempt to clear the override.
+        {% elif auto_restore %}
+          The scheduled temperature is unavailable, so no restoration will
+          be attempted.
+        {% else %}
+          Notification only: no heating settings were changed.
+        {% endif %}
+
+  - if:
+      - condition: template
+        value_template: "{{ auto_restore and is_number(scheduled) }}"
+    then:
+      - delay:
+          seconds: 8
+      - if:
+          - condition: template
+            value_template: >-
+              {% set current = states[zone_entity] %}
+              {% set status = state_attr(zone_entity, 'status') %}
+              {% set setpoints = status.get('setpoints') if status is mapping else none %}
+              {% set current_schedule = setpoints.get('this_sp_temp') if setpoints is mapping else none %}
+              {{ current is not none
+                 and current.state not in ['unknown', 'unavailable']
+                 and current.context.id == event_context
+                 and current.attributes.get('preset_mode') == 'temporary'
+                 and is_number(current.attributes.get('temperature'))
+                 and current.attributes.temperature | float == 20
+                 and is_number(current_schedule)
+                 and current_schedule | float == scheduled | float
+                 and current_schedule | float != 20 }}
+        then:
+          - action: climate.set_preset_mode
+            target:
+              entity_id: "{{ zone_entity }}"
+            data:
+              preset_mode: "none"
+            continue_on_error: true
+          - wait_template: "{{ state_attr(zone_entity, 'preset_mode') == 'none' }}"
+            timeout:
+              minutes: 3
+            continue_on_timeout: true
+          - action: persistent_notification.create
+            data:
+              title: "Evohome HR92 reset: {{ zone_name }}"
+              message: >-
+                {% if wait.completed %}
+                  Home Assistant reports that {{ zone_name }} is following its
+                  schedule after the restoration attempt.
+                {% else %}
+                  The restoration of {{ zone_name }} could not be verified.
+                  Check Home Assistant logs and the Evohome controller before
+                  retrying.
+                {% endif %}
+        else:
+          - action: persistent_notification.create
+            data:
+              title: "Evohome HR92 reset: {{ zone_name }}"
+              message: >-
+                No restoration was attempted because the zone or its schedule
+                changed or became unavailable during the safety delay. Check
+                the zone before taking further action.
