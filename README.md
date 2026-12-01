@@ -4,10 +4,6 @@ A Home Assistant automation blueprint that watches Evohome zones for a possible
 HR92 reset to a 20°C temporary override. It can notify you or optionally try to
 clear the override and return the zone to its schedule.
 
-The blueprint has not yet been tested end to end with an Evohome controller.
-Start with notification-only mode and verify its behavior before enabling
-automatic restoration.
-
 This is independent of Evohome Plus and its dashboard cards. It uses the
 standard [Evohome integration](https://www.home-assistant.io/integrations/evohome/).
 
